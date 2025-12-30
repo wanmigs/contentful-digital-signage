@@ -5,9 +5,68 @@
 
 const IMAGE_DURATION = 5000; // 5 seconds for images
 const POLL_INTERVAL = 30000; // Check for new content every 30 seconds
+const TRANSITION_DURATION = 300; // Transition duration in ms
 
 let imageTimer = null;
 let pollTimer = null;
+
+// Preload cache
+const preloadedImages = new Map();
+const preloadedVideos = new Map();
+
+/**
+ * Preload an image
+ */
+function preloadImage(url) {
+  if (!url || preloadedImages.has(url)) return Promise.resolve();
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      preloadedImages.set(url, true);
+      resolve();
+    };
+    img.onerror = resolve;
+    img.src = url;
+  });
+}
+
+/**
+ * Preload a video
+ */
+function preloadVideo(url) {
+  if (!url || preloadedVideos.has(url)) return Promise.resolve();
+
+  return new Promise((resolve) => {
+    const video = document.createElement('video');
+    video.preload = 'auto';
+    video.oncanplaythrough = () => {
+      preloadedVideos.set(url, true);
+      resolve();
+    };
+    video.onerror = resolve;
+    video.src = url;
+    video.load();
+  });
+}
+
+/**
+ * Preload next asset
+ */
+function preloadNext(assets, currentIndex) {
+  if (assets.length <= 1) return;
+
+  const nextIndex = (currentIndex + 1) % assets.length;
+  const nextAsset = assets[nextIndex];
+  const url = nextAsset?.asset?.url;
+  const contentType = nextAsset?.asset?.contentType || '';
+
+  if (contentType.startsWith('image/')) {
+    preloadImage(url);
+  } else if (contentType.startsWith('video/')) {
+    preloadVideo(url);
+  }
+}
 
 // Alpine.js store for global state
 document.addEventListener('alpine:init', () => {
@@ -17,6 +76,7 @@ document.addEventListener('alpine:init', () => {
     loading: true,
     error: null,
     lastSync: null,
+    transitioning: false,
 
     get currentAsset() {
       return this.assets[this.currentIndex] || null;
@@ -35,18 +95,35 @@ document.addEventListener('alpine:init', () => {
     },
 
     nextAsset() {
-      if (this.assets.length > 1) {
-        this.currentIndex = (this.currentIndex + 1) % this.assets.length;
-        this.startSlideshow();
+      if (this.assets.length > 1 && !this.transitioning) {
+        this.transition(() => {
+          this.currentIndex = (this.currentIndex + 1) % this.assets.length;
+        });
       }
     },
 
     prevAsset() {
-      if (this.assets.length > 1) {
-        this.currentIndex =
-          (this.currentIndex - 1 + this.assets.length) % this.assets.length;
-        this.startSlideshow();
+      if (this.assets.length > 1 && !this.transitioning) {
+        this.transition(() => {
+          this.currentIndex =
+            (this.currentIndex - 1 + this.assets.length) % this.assets.length;
+        });
       }
+    },
+
+    transition(callback) {
+      this.transitioning = true;
+
+      // Wait for fade out, then change, then fade in
+      setTimeout(() => {
+        callback();
+        preloadNext(this.assets, this.currentIndex);
+        this.startSlideshow();
+
+        setTimeout(() => {
+          this.transitioning = false;
+        }, TRANSITION_DURATION);
+      }, TRANSITION_DURATION);
     },
 
     startSlideshow() {
@@ -78,11 +155,11 @@ document.addEventListener('alpine:init', () => {
           console.log('Content updated, refreshing assets...');
           this.assets = assets;
 
-          // Reset index if current is out of bounds
           if (this.currentIndex >= this.assets.length) {
             this.currentIndex = 0;
           }
 
+          preloadNext(this.assets, this.currentIndex);
           this.startSlideshow();
         }
 
@@ -104,9 +181,21 @@ async function initApp() {
   try {
     const assets = await Contentful.getEntries('assets');
     console.log('Assets:', assets);
+
     if (assets.length > 0) {
       store.assets = assets;
+
+      // Preload first asset and next
+      const firstUrl = assets[0]?.asset?.url;
+      const firstType = assets[0]?.asset?.contentType || '';
+
+      if (firstType.startsWith('image/')) {
+        await preloadImage(firstUrl);
+      }
+
+      preloadNext(assets, 0);
     }
+
     store.loading = false;
     store.lastSync = new Date();
 
@@ -114,10 +203,7 @@ async function initApp() {
       store.startSlideshow();
     }
 
-    // Start polling for new content
     startPolling();
-
-    // Listen for webhook trigger via BroadcastChannel (for same-origin tabs)
     setupWebhookListener();
   } catch (error) {
     store.loading = false;
@@ -125,19 +211,12 @@ async function initApp() {
   }
 }
 
-/**
- * Poll Contentful for new content periodically
- */
 function startPolling() {
   pollTimer = setInterval(() => {
     Alpine.store('signage').refresh();
   }, POLL_INTERVAL);
 }
 
-/**
- * Listen for webhook notifications via BroadcastChannel
- * This allows a webhook handler to notify all open tabs
- */
 function setupWebhookListener() {
   if ('BroadcastChannel' in window) {
     const channel = new BroadcastChannel('contentful-webhook');
@@ -150,16 +229,10 @@ function setupWebhookListener() {
   }
 }
 
-/**
- * Manual refresh function (can be called from console or webhook handler)
- */
 window.refreshSignage = () => {
   Alpine.store('signage').refresh();
 };
 
-/**
- * Trigger refresh across all tabs (call this from webhook handler)
- */
 window.broadcastRefresh = () => {
   if ('BroadcastChannel' in window) {
     const channel = new BroadcastChannel('contentful-webhook');
