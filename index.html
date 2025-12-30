@@ -4,12 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Digital Signage</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Space+Mono:wght@400;700&display=swap"
-      rel="stylesheet"
-    />
+    <script
+      defer
+      src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"
+    ></script>
     <style>
       :root {
         --bg-primary: #0a0a0f;
@@ -28,379 +26,228 @@
       }
 
       body {
-        font-family: 'Syne', sans-serif;
+        font-family: system-ui, -apple-system, sans-serif;
         background: var(--bg-primary);
         color: var(--text-primary);
         min-height: 100vh;
-        overflow-x: hidden;
+        overflow: hidden;
       }
 
-      /* Animated background */
-      .bg-grid {
-        position: fixed;
-        inset: 0;
-        background-image: linear-gradient(
-            rgba(0, 240, 255, 0.03) 1px,
-            transparent 1px
-          ),
-          linear-gradient(90deg, rgba(0, 240, 255, 0.03) 1px, transparent 1px);
-        background-size: 60px 60px;
-        z-index: -2;
-      }
-
-      .bg-glow {
-        position: fixed;
-        width: 600px;
-        height: 600px;
-        border-radius: 50%;
-        filter: blur(120px);
-        opacity: 0.4;
-        z-index: -1;
-        animation: float 8s ease-in-out infinite;
-      }
-
-      .bg-glow--cyan {
-        background: var(--accent-cyan);
-        top: -200px;
-        right: -100px;
-      }
-
-      .bg-glow--magenta {
-        background: var(--accent-magenta);
-        bottom: -200px;
-        left: -100px;
-        animation-delay: -4s;
-      }
-
-      @keyframes float {
-        0%,
-        100% {
-          transform: translate(0, 0) scale(1);
-        }
-        50% {
-          transform: translate(30px, 20px) scale(1.1);
-        }
-      }
-
-      /* Header */
-      header {
-        padding: 2rem 4rem;
+      .signage-container {
+        width: 100vw;
+        height: 100vh;
         display: flex;
-        justify-content: space-between;
         align-items: center;
-        animation: fadeSlideDown 0.8s ease-out;
+        justify-content: center;
+        position: relative;
       }
 
-      @keyframes fadeSlideDown {
-        from {
-          opacity: 0;
-          transform: translateY(-20px);
-        }
-        to {
-          opacity: 1;
-          transform: translateY(0);
-        }
+      .media-display {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        background: var(--bg-primary);
       }
 
-      .logo {
-        font-family: 'Space Mono', monospace;
-        font-size: 0.9rem;
-        font-weight: 700;
-        letter-spacing: 0.2em;
-        text-transform: uppercase;
-        color: var(--accent-cyan);
-        text-shadow: 0 0 20px rgba(0, 240, 255, 0.5);
+      .media-display--cover {
+        object-fit: cover;
       }
 
-      nav {
-        display: flex;
-        gap: 2.5rem;
-      }
-
-      nav a {
-        color: var(--text-muted);
-        text-decoration: none;
-        font-size: 0.85rem;
-        font-weight: 600;
-        letter-spacing: 0.1em;
-        text-transform: uppercase;
-        transition: color 0.3s, text-shadow 0.3s;
-      }
-
-      nav a:hover {
-        color: var(--text-primary);
-        text-shadow: 0 0 10px rgba(255, 255, 255, 0.3);
-      }
-
-      /* Hero */
-      .hero {
-        min-height: calc(100vh - 100px);
+      .loading {
         display: flex;
         flex-direction: column;
-        justify-content: center;
         align-items: center;
-        text-align: center;
-        padding: 4rem;
+        justify-content: center;
+        gap: 1rem;
       }
 
-      .hero__tag {
-        font-family: 'Space Mono', monospace;
-        font-size: 0.75rem;
-        letter-spacing: 0.3em;
-        text-transform: uppercase;
-        color: var(--accent-magenta);
-        margin-bottom: 1.5rem;
-        animation: fadeSlideUp 0.8s ease-out 0.2s both;
-      }
-
-      @keyframes fadeSlideUp {
-        from {
-          opacity: 0;
-          transform: translateY(30px);
-        }
-        to {
-          opacity: 1;
-          transform: translateY(0);
-        }
-      }
-
-      .hero__title {
-        font-size: clamp(3rem, 10vw, 8rem);
-        font-weight: 800;
-        line-height: 0.95;
-        letter-spacing: -0.03em;
-        margin-bottom: 2rem;
-        animation: fadeSlideUp 0.8s ease-out 0.4s both;
-      }
-
-      .hero__title span {
-        display: block;
-      }
-
-      .hero__title .highlight {
-        background: linear-gradient(
-          135deg,
-          var(--accent-cyan),
-          var(--accent-magenta)
-        );
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        background-clip: text;
-      }
-
-      .hero__description {
-        max-width: 500px;
-        font-size: 1.1rem;
-        color: var(--text-muted);
-        line-height: 1.7;
-        margin-bottom: 3rem;
-        animation: fadeSlideUp 0.8s ease-out 0.6s both;
-      }
-
-      .hero__cta {
-        display: flex;
-        gap: 1.5rem;
-        animation: fadeSlideUp 0.8s ease-out 0.8s both;
-      }
-
-      .btn {
-        padding: 1rem 2.5rem;
-        font-family: 'Syne', sans-serif;
-        font-size: 0.85rem;
-        font-weight: 700;
-        letter-spacing: 0.1em;
-        text-transform: uppercase;
-        text-decoration: none;
-        border: none;
-        border-radius: 4px;
-        cursor: pointer;
-        transition: transform 0.3s, box-shadow 0.3s;
-      }
-
-      .btn--primary {
-        background: linear-gradient(
-          135deg,
-          var(--accent-cyan),
-          var(--accent-magenta)
-        );
-        color: var(--bg-primary);
-      }
-
-      .btn--primary:hover {
-        transform: translateY(-3px);
-        box-shadow: 0 10px 40px rgba(0, 240, 255, 0.3);
-      }
-
-      .btn--secondary {
-        background: transparent;
-        color: var(--text-primary);
-        border: 2px solid var(--text-muted);
-      }
-
-      .btn--secondary:hover {
-        border-color: var(--accent-yellow);
-        color: var(--accent-yellow);
-        transform: translateY(-3px);
-      }
-
-      /* Features */
-      .features {
-        padding: 6rem 4rem;
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-        gap: 2rem;
-        max-width: 1200px;
-        margin: 0 auto;
-      }
-
-      .feature {
-        background: var(--bg-secondary);
-        border: 1px solid rgba(255, 255, 255, 0.05);
-        border-radius: 12px;
-        padding: 2.5rem;
-        transition: transform 0.3s, border-color 0.3s;
-      }
-
-      .feature:hover {
-        transform: translateY(-5px);
-        border-color: rgba(0, 240, 255, 0.2);
-      }
-
-      .feature__icon {
+      .loading-spinner {
         width: 48px;
         height: 48px;
-        margin-bottom: 1.5rem;
+        border: 3px solid var(--bg-secondary);
+        border-top-color: var(--accent-cyan);
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+      }
+
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      .loading-text {
+        color: var(--text-muted);
+        font-size: 0.875rem;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+
+      .error {
+        text-align: center;
+        color: var(--accent-magenta);
+      }
+
+      .error-title {
+        font-size: 1.5rem;
+        margin-bottom: 0.5rem;
+      }
+
+      .error-message {
+        color: var(--text-muted);
+        font-size: 0.875rem;
+      }
+
+      .no-content {
+        text-align: center;
+        color: var(--text-muted);
+      }
+
+      .no-content-title {
+        font-size: 1.25rem;
+        margin-bottom: 0.5rem;
+        color: var(--text-primary);
+      }
+
+      /* Navigation controls */
+      .nav-controls {
+        position: fixed;
+        bottom: 2rem;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        gap: 1rem;
+        z-index: 10;
+        opacity: 0;
+        transition: opacity 0.3s;
+      }
+
+      .signage-container:hover .nav-controls {
+        opacity: 1;
+      }
+
+      .nav-btn {
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, 0.2);
+        background: rgba(0, 0, 0, 0.5);
+        color: var(--text-primary);
+        font-size: 1.25rem;
+        cursor: pointer;
+        transition: all 0.3s;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 1.5rem;
-        background: linear-gradient(
-          135deg,
-          var(--accent-cyan),
-          var(--accent-magenta)
-        );
-        border-radius: 10px;
       }
 
-      .feature__title {
-        font-size: 1.25rem;
-        font-weight: 700;
-        margin-bottom: 0.75rem;
+      .nav-btn:hover {
+        border-color: var(--accent-cyan);
+        background: rgba(0, 240, 255, 0.1);
       }
 
-      .feature__text {
-        color: var(--text-muted);
-        font-size: 0.95rem;
-        line-height: 1.6;
-      }
-
-      /* Footer */
-      footer {
-        padding: 3rem 4rem;
-        text-align: center;
-        border-top: 1px solid rgba(255, 255, 255, 0.05);
-      }
-
-      footer p {
-        font-family: 'Space Mono', monospace;
+      /* Asset counter */
+      .asset-counter {
+        position: fixed;
+        bottom: 2rem;
+        right: 2rem;
         font-size: 0.75rem;
         color: var(--text-muted);
-        letter-spacing: 0.1em;
+        background: rgba(0, 0, 0, 0.5);
+        padding: 0.5rem 1rem;
+        border-radius: 2rem;
+        opacity: 0;
+        transition: opacity 0.3s;
       }
 
-      /* Responsive */
-      @media (max-width: 768px) {
-        header {
-          padding: 1.5rem 2rem;
-          flex-direction: column;
-          gap: 1.5rem;
-        }
-
-        nav {
-          gap: 1.5rem;
-        }
-
-        .hero {
-          padding: 2rem;
-        }
-
-        .hero__cta {
-          flex-direction: column;
-          width: 100%;
-        }
-
-        .btn {
-          width: 100%;
-          text-align: center;
-        }
-
-        .features {
-          padding: 4rem 2rem;
-        }
+      .signage-container:hover .asset-counter {
+        opacity: 1;
       }
     </style>
   </head>
   <body>
-    <div class="bg-grid"></div>
-    <div class="bg-glow bg-glow--cyan"></div>
-    <div class="bg-glow bg-glow--magenta"></div>
+    <!-- Contentful Integration - must load before Alpine -->
+    <script src="js/contentful.js"></script>
+    <script src="js/app.js"></script>
 
-    <header>
-      <div class="logo">Digital Signage</div>
-      <nav>
-        <a href="#features">Features</a>
-        <a href="#about">About</a>
-        <a href="#contact">Contact</a>
-      </nav>
-    </header>
+    <div class="signage-container" x-data x-cloak>
+      <!-- Loading State -->
+      <template x-if="$store.signage.loading">
+        <div class="loading">
+          <div class="loading-spinner"></div>
+          <p class="loading-text">Loading content...</p>
+        </div>
+      </template>
 
-    <main>
-      <section class="hero">
-        <p class="hero__tag">Next Generation Displays</p>
-        <h1 class="hero__title">
-          <span>Captivate</span>
-          <span class="highlight">Your Audience</span>
-        </h1>
-        <p class="hero__description">
-          Transform your spaces with dynamic, intelligent digital signage
-          solutions that engage, inform, and inspire.
-        </p>
-        <div class="hero__cta">
-          <a href="#" class="btn btn--primary">Get Started</a>
-          <a href="#" class="btn btn--secondary">Learn More</a>
+      <!-- Error State -->
+      <template x-if="!$store.signage.loading && $store.signage.error">
+        <div class="error">
+          <h2 class="error-title">Unable to load content</h2>
+          <p class="error-message" x-text="$store.signage.error"></p>
         </div>
-      </section>
+      </template>
 
-      <section class="features" id="features">
-        <div class="feature">
-          <div class="feature__icon">📺</div>
-          <h3 class="feature__title">Dynamic Content</h3>
-          <p class="feature__text">
-            Schedule and display dynamic content across multiple screens with
-            real-time updates and seamless transitions.
-          </p>
+      <!-- No Content State -->
+      <template
+        x-if="!$store.signage.loading && !$store.signage.error && $store.signage.assets.length === 0"
+      >
+        <div class="no-content">
+          <h2 class="no-content-title">No content available</h2>
+          <p>Add assets to your Contentful space to display them here.</p>
         </div>
-        <div class="feature">
-          <div class="feature__icon">⚡</div>
-          <h3 class="feature__title">Lightning Fast</h3>
-          <p class="feature__text">
-            Optimized for performance with instant content delivery and zero-lag
-            playback on any display device.
-          </p>
-        </div>
-        <div class="feature">
-          <div class="feature__icon">🎨</div>
-          <h3 class="feature__title">Easy Customization</h3>
-          <p class="feature__text">
-            Design stunning visuals with our intuitive editor. No coding
-            required—just drag, drop, and publish.
-          </p>
-        </div>
-      </section>
-    </main>
+      </template>
 
-    <footer>
-      <p>© 2025 Digital Signage. All rights reserved.</p>
-    </footer>
+      <!-- Media Display -->
+      <template
+        x-if="!$store.signage.loading && !$store.signage.error && $store.signage.currentAsset"
+      >
+        <div style="width: 100%; height: 100%">
+          <!-- Image -->
+          <template x-if="$store.signage.isImage">
+            <img
+              class="media-display"
+              :src="$store.signage.currentAsset.asset?.url"
+              :alt="$store.signage.currentAsset.asset?.title || 'Digital signage content'"
+              :key="$store.signage.currentIndex"
+            />
+          </template>
+
+          <!-- Video -->
+          <template x-if="$store.signage.isVideo">
+            <video
+              class="media-display"
+              :src="$store.signage.currentAsset.asset?.url"
+              :key="$store.signage.currentIndex"
+              autoplay
+              muted
+              playsinline
+              @ended="$store.signage.nextAsset()"
+              x-init="$el.currentTime = 0; $el.play()"
+            ></video>
+          </template>
+
+          <!-- Navigation Controls -->
+          <template x-if="$store.signage.assets.length > 1">
+            <div class="nav-controls">
+              <button class="nav-btn" @click="$store.signage.prevAsset()">
+                ←
+              </button>
+              <button class="nav-btn" @click="$store.signage.nextAsset()">
+                →
+              </button>
+            </div>
+          </template>
+
+          <!-- Asset Counter -->
+          <template x-if="$store.signage.assets.length > 1">
+            <div class="asset-counter">
+              <span x-text="$store.signage.currentIndex + 1"></span>
+              /
+              <span x-text="$store.signage.assets.length"></span>
+            </div>
+          </template>
+        </div>
+      </template>
+    </div>
   </body>
 </html>
