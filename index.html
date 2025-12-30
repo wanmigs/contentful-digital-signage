@@ -17,7 +17,7 @@
         --accent-yellow: #f0ff00;
         --text-primary: #ffffff;
         --text-muted: #7a7a8c;
-        --transition-duration: 0.5s;
+        --transition-duration: 0.3s;
       }
 
       * {
@@ -180,14 +180,46 @@
       .signage-container:hover .asset-counter {
         opacity: 1;
       }
+
+      /* Cache indicator */
+      .cache-indicator {
+        position: fixed;
+        top: 1rem;
+        left: 1rem;
+        font-size: 0.7rem;
+        color: var(--accent-cyan);
+        background: rgba(0, 0, 0, 0.7);
+        padding: 0.4rem 0.8rem;
+        border-radius: 2rem;
+        z-index: 20;
+        opacity: 0;
+        transition: opacity 0.3s;
+      }
+
+      .cache-indicator.visible {
+        opacity: 1;
+      }
+
+      .signage-container:hover .cache-indicator.visible {
+        opacity: 1;
+      }
     </style>
   </head>
   <body>
-    <!-- Contentful Integration - must load before Alpine -->
+    <!-- Storage and Contentful - must load before Alpine -->
+    <script src="js/storage.js"></script>
     <script src="js/contentful.js"></script>
     <script src="js/app.js"></script>
 
     <div class="signage-container" x-data x-cloak>
+      <!-- Cache Progress Indicator -->
+      <div
+        class="cache-indicator"
+        :class="{ 'visible': $store.signage.caching }"
+      >
+        Caching: <span x-text="$store.signage.cacheProgress"></span>%
+      </div>
+
       <!-- Loading State -->
       <template x-if="$store.signage.loading">
         <div class="loading">
@@ -216,7 +248,7 @@
 
       <!-- Media Display -->
       <template
-        x-if="!$store.signage.loading && !$store.signage.error && $store.signage.currentAsset"
+        x-if="!$store.signage.loading && !$store.signage.error && $store.signage.currentBlobUrl"
       >
         <div class="media-wrapper">
           <!-- Image -->
@@ -224,8 +256,8 @@
             <img
               class="media-display"
               :class="{ 'fade-out': $store.signage.transitioning }"
-              :src="$store.signage.currentAsset.asset?.url"
-              :alt="$store.signage.currentAsset.asset?.title || 'Digital signage content'"
+              :src="$store.signage.currentBlobUrl"
+              :alt="$store.signage.currentAsset?.asset?.title || 'Digital signage content'"
             />
           </template>
 
@@ -234,7 +266,7 @@
             <video
               class="media-display"
               :class="{ 'fade-out': $store.signage.transitioning }"
-              :src="$store.signage.currentAsset.asset?.url"
+              :src="$store.signage.currentBlobUrl"
               autoplay
               muted
               playsinline

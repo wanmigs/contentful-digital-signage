@@ -1,6 +1,7 @@
 /**
  * Digital Signage Application
  * Fetches and displays content from Contentful CMS
+ * Uses IndexedDB for offline media storage
  */
 
 const IMAGE_DURATION = 5000; // 5 seconds for images
@@ -10,62 +11,52 @@ const TRANSITION_DURATION = 300; // Transition duration in ms
 let imageTimer = null;
 let pollTimer = null;
 
-// Preload cache
-const preloadedImages = new Map();
-const preloadedVideos = new Map();
+// Blob URL cache (in-memory for current session)
+const blobUrlCache = new Map();
 
 /**
- * Preload an image
+ * Get or create blob URL for an asset
  */
-function preloadImage(url) {
-  if (!url || preloadedImages.has(url)) return Promise.resolve();
+async function getAssetUrl(asset) {
+  const id = asset.id;
+  const originalUrl = asset.asset?.url;
 
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      preloadedImages.set(url, true);
-      resolve();
-    };
-    img.onerror = resolve;
-    img.src = url;
-  });
-}
-
-/**
- * Preload a video
- */
-function preloadVideo(url) {
-  if (!url || preloadedVideos.has(url)) return Promise.resolve();
-
-  return new Promise((resolve) => {
-    const video = document.createElement('video');
-    video.preload = 'auto';
-    video.oncanplaythrough = () => {
-      preloadedVideos.set(url, true);
-      resolve();
-    };
-    video.onerror = resolve;
-    video.src = url;
-    video.load();
-  });
-}
-
-/**
- * Preload next asset
- */
-function preloadNext(assets, currentIndex) {
-  if (assets.length <= 1) return;
-
-  const nextIndex = (currentIndex + 1) % assets.length;
-  const nextAsset = assets[nextIndex];
-  const url = nextAsset?.asset?.url;
-  const contentType = nextAsset?.asset?.contentType || '';
-
-  if (contentType.startsWith('image/')) {
-    preloadImage(url);
-  } else if (contentType.startsWith('video/')) {
-    preloadVideo(url);
+  // Return cached blob URL if available
+  if (blobUrlCache.has(id)) {
+    return blobUrlCache.get(id);
   }
+
+  // Try to get from IndexedDB
+  try {
+    const blobUrl = await Storage.getBlobUrl(id);
+    if (blobUrl) {
+      blobUrlCache.set(id, blobUrl);
+      return blobUrl;
+    }
+  } catch (e) {
+    console.warn('Failed to get blob URL:', e);
+  }
+
+  // Fallback to original URL
+  return originalUrl;
+}
+
+/**
+ * Revoke old blob URLs to free memory
+ */
+function revokeBlobUrl(id) {
+  if (blobUrlCache.has(id)) {
+    URL.revokeObjectURL(blobUrlCache.get(id));
+    blobUrlCache.delete(id);
+  }
+}
+
+/**
+ * Preload asset into blob URL cache
+ */
+async function preloadAssetUrl(asset) {
+  if (!asset || blobUrlCache.has(asset.id)) return;
+  await getAssetUrl(asset);
 }
 
 // Alpine.js store for global state
@@ -77,6 +68,9 @@ document.addEventListener('alpine:init', () => {
     error: null,
     lastSync: null,
     transitioning: false,
+    caching: false,
+    cacheProgress: 0,
+    currentBlobUrl: null,
 
     get currentAsset() {
       return this.assets[this.currentIndex] || null;
@@ -94,30 +88,44 @@ document.addEventListener('alpine:init', () => {
       return asset.asset.contentType.startsWith('image/');
     },
 
+    async updateCurrentUrl() {
+      if (this.currentAsset) {
+        this.currentBlobUrl = await getAssetUrl(this.currentAsset);
+      }
+    },
+
     nextAsset() {
       if (this.assets.length > 1 && !this.transitioning) {
-        this.transition(() => {
+        this.transition(async () => {
           this.currentIndex = (this.currentIndex + 1) % this.assets.length;
+          await this.updateCurrentUrl();
+          this.preloadNext();
         });
       }
     },
 
     prevAsset() {
       if (this.assets.length > 1 && !this.transitioning) {
-        this.transition(() => {
+        this.transition(async () => {
           this.currentIndex =
             (this.currentIndex - 1 + this.assets.length) % this.assets.length;
+          await this.updateCurrentUrl();
+          this.preloadNext();
         });
       }
+    },
+
+    preloadNext() {
+      if (this.assets.length <= 1) return;
+      const nextIndex = (this.currentIndex + 1) % this.assets.length;
+      preloadAssetUrl(this.assets[nextIndex]);
     },
 
     transition(callback) {
       this.transitioning = true;
 
-      // Wait for fade out, then change, then fade in
-      setTimeout(() => {
-        callback();
-        preloadNext(this.assets, this.currentIndex);
+      setTimeout(async () => {
+        await callback();
         this.startSlideshow();
 
         setTimeout(() => {
@@ -155,11 +163,18 @@ document.addEventListener('alpine:init', () => {
           console.log('Content updated, refreshing assets...');
           this.assets = assets;
 
+          // Save metadata
+          await Storage.saveMetadata('assets', assets);
+
+          // Cache new assets in background
+          this.cacheAssetsInBackground(assets);
+
           if (this.currentIndex >= this.assets.length) {
             this.currentIndex = 0;
           }
 
-          preloadNext(this.assets, this.currentIndex);
+          await this.updateCurrentUrl();
+          this.preloadNext();
           this.startSlideshow();
         }
 
@@ -167,6 +182,18 @@ document.addEventListener('alpine:init', () => {
       } catch (error) {
         console.warn('Failed to refresh assets:', error.message);
       }
+    },
+
+    async cacheAssetsInBackground(assets) {
+      this.caching = true;
+      this.cacheProgress = 0;
+
+      await Storage.cacheAllAssets(assets, (cached, total) => {
+        this.cacheProgress = Math.round((cached / total) * 100);
+      });
+
+      this.caching = false;
+      console.log('All assets cached');
     },
   });
 });
@@ -179,21 +206,44 @@ async function initApp() {
   const store = Alpine.store('signage');
 
   try {
-    const assets = await Contentful.getEntries('assets');
-    console.log('Assets:', assets);
+    // Initialize IndexedDB
+    await Storage.initDB();
 
-    if (assets.length > 0) {
+    // Try to load cached metadata first for faster startup
+    const cachedAssets = await Storage.getMetadata('assets');
+
+    let assets = null;
+
+    // Try to fetch fresh assets
+    try {
+      assets = await Contentful.getEntries('assets');
+      console.log('Assets from Contentful:', assets);
+
+      // Save metadata for offline use
+      await Storage.saveMetadata('assets', assets);
+    } catch (fetchError) {
+      console.warn('Failed to fetch from Contentful:', fetchError.message);
+
+      // Use cached assets if available
+      if (cachedAssets && cachedAssets.length > 0) {
+        console.log('Using cached assets');
+        assets = cachedAssets;
+      } else {
+        throw fetchError;
+      }
+    }
+
+    if (assets && assets.length > 0) {
       store.assets = assets;
 
-      // Preload first asset and next
-      const firstUrl = assets[0]?.asset?.url;
-      const firstType = assets[0]?.asset?.contentType || '';
+      // Get URL for first asset
+      await store.updateCurrentUrl();
 
-      if (firstType.startsWith('image/')) {
-        await preloadImage(firstUrl);
-      }
+      // Preload next asset
+      store.preloadNext();
 
-      preloadNext(assets, 0);
+      // Cache all assets in background
+      store.cacheAssetsInBackground(assets);
     }
 
     store.loading = false;
@@ -240,3 +290,9 @@ window.broadcastRefresh = () => {
   }
   Alpine.store('signage').refresh();
 };
+
+// Clear blob URL cache on page unload
+window.addEventListener('beforeunload', () => {
+  blobUrlCache.forEach((url) => URL.revokeObjectURL(url));
+  blobUrlCache.clear();
+});
